@@ -1,0 +1,73 @@
+// All SQL syntax and parameter numbering lives in this driver.
+import std.serde
+import std.hash
+import migration.{Migration}
+import model.{Table, Listing}
+
+fn quote(name: String) -> String { "\"" + name.replace("\"", "\"\"") + "\"" }
+
+fn param(index: Int) -> String { "?" + index.to_string() }
+
+pub fn crud(t: Table) -> Result[Array[(String, String)], String] {
+  t.check()?
+  let mut columns = [quote(t.key.name)]
+  let mut params = [param(1)]
+  let mut assignments: Array[String] = []
+  for i in 0..<t.fields.len() {
+    let name = quote(t.fields[i].name)
+    columns = columns.push(name)
+    params = params.push(param(i + 2))
+    assignments = assignments.push(name + " = " + param(i + 2))
+  }
+  let table = quote(t.name)
+  let select_cols = columns.join(", ")
+  let by_id = " WHERE " + quote(t.key.name) + " = " + param(1)
+  Ok([
+    (t.name + "_insert", "INSERT INTO " + table + " (" + select_cols + ") VALUES (" + params.join(", ") + ")"),
+    (t.name + "_get", "SELECT " + select_cols + " FROM " + table + by_id),
+    (t.name + "_update", "UPDATE " + table + " SET " + assignments.join(", ") + by_id),
+    (t.name + "_delete", "DELETE FROM " + table + by_id),
+  ])
+}
+
+pub fn listing(q: Listing) -> Result[String, String] {
+  let _ = q.projection()?
+  let mut cols: Array[String] = []
+  for c in q.table.columns() { cols = cols.push("a." + quote(c.name)) }
+  let mut source = quote(q.table.name) + " AS a"
+  if let Some(j) = q.join {
+    cols = cols.push("b." + quote(j.project) + " AS " + quote(j.alias))
+    source = source + " INNER JOIN " + quote(j.target.name) + " AS b ON a." + quote(j.foreign_key) + " = b." + quote(j.target.key.name)
+  }
+  let direction = if q.descending { " DESC" } else { " ASC" }
+  let tie = if q.order == q.table.key.name { "" } else { ", a." + quote(q.table.key.name) + " ASC" }
+  Ok("SELECT " + cols.join(", ") + " FROM " + source +
+      " WHERE (?1 IS NULL OR a." + quote(q.filter) + " = ?1)" +
+      " ORDER BY a." + quote(q.order) + direction + tie + " LIMIT ?2 OFFSET ?3")
+}
+
+/// Emit a runtime policy containing only the named DML and SELECT statements.
+pub fn policy_json(database: String, file: String, statements: Array[(String, String)]) -> String {
+  let mut entries: Array[(String, serde.Value)] = []
+  for (key, sql) in statements { entries = entries.push((key, serde.Text(sql))) }
+  let driver = serde.Object([
+    ("driver", serde.Text("sqlite")),
+    ("path", serde.Text(file)),
+    ("read_only", serde.Bool(false)),
+    ("statements", serde.Object(entries)),
+  ])
+  serde.stringify_json(serde.Object([("databases", serde.Object([(database, driver)]))]))
+}
+
+/// Run this batch using sqlite3 -bail so a failed statement cannot reach COMMIT.
+pub fn migration_sql(todo: Array[Migration]) -> Result[String, String] {
+  let mut lines = ["PRAGMA foreign_keys = ON;", "BEGIN IMMEDIATE;"]
+  for m in todo {
+    let digest = hash.sha256_text(m.sql)?
+    let name = m.name.replace("'", "''")
+    lines = lines.push(m.sql + "\n;")
+    lines = lines.push("INSERT INTO shazo_history(version, name, checksum) VALUES (" +
+        m.version.to_string() + ", '" + name + "', '" + digest + "');")
+  }
+  Ok(lines.push("COMMIT;").push("SELECT " + todo.len().to_string() + ";").join("\n"))
+}

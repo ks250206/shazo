@@ -1,0 +1,139 @@
+/// Scalar types supported by the mapping. SQL NULL maps to Option[T].
+pub enum Kind {
+  Whole,
+  Real,
+  Str,
+  Flag,
+  Blob,
+}
+
+pub struct Column {
+  pub name: String,
+  pub kind: Kind,
+  pub nullable: Bool,
+}
+
+pub fn column(name: String, kind: Kind) -> Column {
+  Column { name, kind, nullable: false }
+}
+
+impl Column {
+  pub fn optional(self: Self) -> Column { Column { nullable: true, ..self } }
+}
+
+/// A single non-null primary key followed by the mutable columns.
+pub struct Table {
+  pub name: String,
+  pub row: String,
+  pub key: Column,
+  pub fields: Array[Column],
+}
+
+/// Inner join on a foreign key, projecting one column under an explicit alias.
+pub struct Join {
+  pub foreign_key: String,
+  pub target: Table,
+  pub project: String,
+  pub alias: String,
+}
+
+/// A named read model with optional equality filtering and stable pagination.
+pub struct Listing {
+  pub name: String,
+  pub table: Table,
+  pub filter: String,
+  pub order: String,
+  pub descending: Bool,
+  pub join: Option[Join],
+  pub row: String,
+}
+
+pub fn scalar(kind: Kind) -> String {
+  match kind {
+    Whole => "Int",
+    Real => "F64",
+    Str => "String",
+    Flag => "Bool",
+    Blob => "Array[Int]",
+  }
+}
+
+pub fn identifier(s: String) -> Bool {
+  if s.is_empty() {
+    return false
+  }
+  let mut first = true
+  for c in s.chars() {
+    let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+    if !letter && (first || (c != '_' && !(c >= '0' && c <= '9'))) {
+      return false
+    }
+    first = false
+  }
+  true
+}
+
+impl Table {
+  pub fn columns(self: Self) -> Array[Column] { [self.key].concat(self.fields) }
+
+  pub fn lookup(self: Self, name: String) -> Result[Column, String] {
+    for c in self.columns() {
+      if c.name == name {
+        return Ok(c)
+      }
+    }
+    Err("unknown column " + self.name + "." + name)
+  }
+
+  pub fn check(self: Self) -> Result[Unit, String] {
+    if !identifier(self.name) || !identifier(self.row) {
+      return Err("invalid table or row name")
+    }
+    if self.key.nullable {
+      return Err("primary key cannot be nullable")
+    }
+    if self.fields.is_empty() {
+      return Err("at least one mutable column is required")
+    }
+    let mut seen: Array[String] = []
+    for c in self.columns() {
+      if !identifier(c.name) || seen.contains(c.name.to_lower()) {
+        return Err("invalid or duplicate column " + c.name)
+      }
+      seen = seen.push(c.name.to_lower())
+    }
+    Ok(())
+  }
+}
+
+impl Listing {
+  pub fn projection(self: Self) -> Result[Array[Column], String] {
+    if !identifier(self.name) || !identifier(self.row) {
+      return Err("invalid listing or row name")
+    }
+    self.table.check()?
+    let _ = self.table.lookup(self.filter)?
+    let _ = self.table.lookup(self.order)?
+    let cols = self.table.columns()
+    match self.join {
+      None => Ok(cols),
+      Some(j) => {
+        j.target.check()?
+        let fk = self.table.lookup(j.foreign_key)?
+        if scalar(fk.kind) != scalar(j.target.key.kind) {
+          return Err("join key type mismatch")
+        }
+        let extra = j.target.lookup(j.project)?
+        if !identifier(j.alias) {
+          return Err("invalid join alias")
+        }
+        for c in cols {
+          if c.name.to_lower() == j.alias.to_lower() {
+            return Err("duplicate join alias")
+          }
+        }
+        Ok(cols.push(Column { name: j.alias, ..extra }))
+      },
+    }
+  }
+}
