@@ -1,0 +1,40 @@
+import std.hash
+
+/// A trusted deployment script. Each migration must leave transaction control to shazo.
+pub struct Migration {
+  pub version: Int,
+  pub name: String,
+  pub sql: String,
+}
+
+pub struct Applied {
+  pub version: Int,
+  pub name: String,
+  pub checksum: String,
+}
+
+/// The applied history must exactly match a prefix of the ordered plan.
+pub fn pending(plan: Array[Migration], history: Array[Applied]) -> Result[Array[Migration], String] {
+  if history.len() > plan.len() {
+    return Err("database has unknown migrations")
+  }
+  let mut previous = 0
+  let mut todo: Array[Migration] = []
+  for i in 0..<plan.len() {
+    let m = plan[i]
+    if m.version <= previous || m.name.trim().is_empty() || m.sql.trim().is_empty() {
+      return Err("expected increasing positive versions with nonempty names and SQL")
+    }
+    previous = m.version
+    if i < history.len() {
+      let h = history[i]
+      let checksum = hash.sha256_text(m.sql)?
+      if h.version != m.version || h.name != m.name || h.checksum != checksum {
+        return Err("migration history mismatch at version " + h.version.to_string())
+      }
+    } else {
+      todo = todo.push(m)
+    }
+  }
+  Ok(todo)
+}

@@ -1,0 +1,96 @@
+import std.http
+import michi
+import michi.table
+import std.db
+import shazo
+import models
+
+fn booking(id: Int, equipment_id: Int, starts_at: Int) -> models.Booking {
+  models.Booking { id, equipment_id, starts_at, note: None }
+}
+
+async fn save(tx: DbTransaction) -> Result[Unit, db.DbError] effects { Async, Database } {
+  let _ = await models.equipment_insert(tx, models.Equipment { id: 2, name: "顕微鏡" })?
+  let _ = await models.equipment_insert(tx, models.Equipment { id: 3, name: "分光器" })?
+  let _ = await models.bookings_insert(tx, booking(20, 2, 100))?
+  let _ = await models.bookings_insert(tx, booking(21, 2, 110))?
+  let _ = await models.bookings_insert(tx, booking(22, 2, 110))?
+  let _ = await models.bookings_insert(tx, booking(23, 3, 120))?
+  Ok(())
+}
+
+async fn edit(tx: DbTransaction) -> Result[String, db.DbError] effects { Async, Database } {
+  let row = (await models.bookings_get(tx, 21)?).ok_or(db.Decode("missing booking"))?
+  assert row.note.is_none()
+  let note = "O'Brien の予約"
+  let updated = models.Booking { note: Some(note), ..row }
+  let count = await models.bookings_update(tx, updated)?
+  assert count == 1
+  let all = await models.schedule(tx, None, 1, 0)?
+  assert all[0].id == 23 && all[0].equipment_name == "分光器"
+  let first = await models.schedule(tx, Some(2), 1, 0)?
+  let rest = await models.schedule(tx, Some(2), 3, 1)?
+  assert first.len() == 1 && first[0].id == 21 && first[0].note == Some(note)
+  assert rest.len() == 2 && rest[0].id == 22 && rest[1].id == 20
+  let removed = await models.bookings_delete(tx, 20)?
+  assert removed == 1 && (await models.bookings_get(tx, 20)?).is_none()
+  Ok(first[0].equipment_name + " " + first[0].note.unwrap())
+}
+
+// The first change must disappear whether the application or SQLite fails.
+async fn cancel(tx: DbTransaction) -> Result[Unit, db.DbError] effects { Async, Database } {
+  let _ = await models.bookings_delete(tx, 21)?
+  Err(db.Query("cancelled"))
+}
+
+async fn duplicate(tx: DbTransaction) -> Result[Unit, db.DbError] effects { Async, Database } {
+  let _ = await models.bookings_insert(tx, booking(24, 2, 130))?
+  let _ = await models.bookings_insert(tx, booking(24, 2, 140))?
+  Ok(())
+}
+
+async fn verify(tx: DbTransaction) -> Result[Unit, db.DbError] effects { Async, Database } {
+  assert (await models.bookings_get(tx, 21)?).is_some()
+  assert (await models.bookings_get(tx, 24)?).is_none()
+  Ok(())
+}
+
+async fn main() -> Result[Unit, String] effects { Async, Database, Console } {
+  (await shazo.transaction("app", save)).map_err(db.describe)?
+  let summary = (await shazo.transaction("app", edit)).map_err(db.describe)?
+  println(summary)
+  let cancelled = await shazo.transaction("app", cancel)
+  assert match cancelled { Err(db.Query(msg)) => msg == "cancelled", _ => false }
+  let conflict = await shazo.transaction("app", duplicate)
+  assert match conflict { Err(db.Constraint(_)) => true, _ => false }
+  (await shazo.transaction("app", verify)).map_err(db.describe)?
+  println("rollback OK")
+  assert (await dispatch(http.get("/bookings/21"))).status == 200
+  assert (await dispatch(http.get("/bookings/24"))).status == 404
+  assert (await dispatch(http.get("/bookings/bad"))).status == 400
+  println("GET /bookings/:id OK")
+  Ok(())
+}
+
+// Route without opening a socket. Database effects stay in the dispatcher.
+async fn dispatch(req: http.Request) -> http.Response effects { Async, Database } {
+  let routes = table.routes[String]().on("GET", "/bookings/:id", "get")
+  match routes.select(req, None) {
+    table.Found(_, ctx) => {
+      let Some(id) = ctx.param_opt("id").unwrap_or("").to_int() else {
+        return http.empty(400)
+      }
+      let lookup = async fn(tx: DbTransaction) -> Result[Option[models.Booking], db.DbError] effects { Async, Database } {
+        await models.bookings_get(tx, id)
+      }
+      match await shazo.transaction("app", lookup) {
+        Ok(Some(row)) => michi.json(http.StatusOk, row).unwrap_or(http.empty(500)),
+        Ok(None) => http.empty(404),
+        Err(_) => http.empty(500),
+      }
+    },
+    table.Missing => http.empty(404),
+    table.Automatic(response, _) => response,
+    table.Rejected(err) => michi.default_error(err),
+  }
+}

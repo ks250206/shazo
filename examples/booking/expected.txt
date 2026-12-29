@@ -1,0 +1,3 @@
+顕微鏡 O'Brien の予約
+rollback OK
+GET /bookings/:id OK

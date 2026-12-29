@@ -1,0 +1,22 @@
+pub import migration.{Migration, Applied, pending}
+pub import sqlite.{migration_sql, policy_json}
+pub import generate.{Bindings, generate}
+pub import model.{Kind, Column, Table, Join, Listing, column}
+pub import sqlite.{crud, listing}
+import std.db
+
+/// Commit only on success. Preserve the original error even if the runtime
+/// already aborted the transaction after a failed statement.
+pub async fn transaction[T](database: String, work: async fn(DbTransaction) -> Result[T, db.DbError] effects { Async, Database }) -> Result[T, db.DbError] effects { Async, Database } {
+  let tx = db.check(await Db.begin(database))?
+  match await work(tx) {
+    Ok(value) => {
+      db.check(await Db.commit(tx))?
+      Ok(value)
+    },
+    Err(err) => {
+      let _ = await Db.rollback(tx)
+      Err(err)
+    },
+  }
+}

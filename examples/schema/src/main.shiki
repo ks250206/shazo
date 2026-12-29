@@ -1,0 +1,74 @@
+import shazo
+
+fn bindings() -> Result[shazo.Bindings, String] {
+  let equipment = shazo.Table {
+    name: "equipment",
+    row: "Equipment",
+    key: shazo.column("id", shazo.Kind.Whole),
+    fields: [shazo.column("name", shazo.Kind.Str)],
+  }
+  let bookings = shazo.Table {
+    name: "bookings",
+    row: "Booking",
+    key: shazo.column("id", shazo.Kind.Whole),
+    fields: [
+      shazo.column("equipment_id", shazo.Kind.Whole),
+      shazo.column("starts_at", shazo.Kind.Whole),
+      shazo.column("note", shazo.Kind.Str).optional(),
+    ],
+  }
+  let schedule = shazo.Listing {
+    name: "schedule",
+    row: "Slot",
+    table: bookings,
+    filter: "equipment_id",
+    order: "starts_at",
+    descending: true,
+    join: Some(shazo.Join { foreign_key: "equipment_id", target: equipment, project: "name", alias: "equipment_name" }),
+  }
+  shazo.generate([equipment, bookings], [schedule])
+}
+
+fn migrations() -> Array[shazo.Migration] {
+  [
+    shazo.Migration {
+      version: 1,
+      name: "create equipment and bookings",
+      sql: "CREATE TABLE equipment(id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nCREATE TABLE bookings(id INTEGER PRIMARY KEY, equipment_id INTEGER NOT NULL REFERENCES equipment(id), starts_at INTEGER NOT NULL);",
+    },
+    shazo.Migration {
+      version: 2,
+      name: "add booking note",
+      sql: "ALTER TABLE bookings ADD COLUMN note TEXT;",
+    },
+  ]
+}
+
+async fn main() -> Result[Unit, String] effects { Async, Console } {
+  let args = await Cli.args()?
+  let command = args.get(0).unwrap_or("generate")
+  if command == "generate" {
+    let bundle = bindings()?
+    println(shazo.policy_json("app", "app.sqlite3", bundle.statements))
+    println(bundle.source)
+    return Ok(())
+  }
+  let history = Json.decode[Array[shazo.Applied]](args.get(1).unwrap_or("[]"))?
+  let todo = shazo.pending(migrations(), history)?
+  if command == "pending" {
+    for m in todo { println(m.version.to_string() + " " + m.name) }
+  } else if command == "up" {
+    let mut batch: Array[shazo.Migration] = []
+    for m in todo {
+      if let Some(target) = args.get(2) {
+        let version = target.to_int().ok_or("expected a version number")?
+        if m.version > version { break }
+      }
+      batch = batch.push(m)
+    }
+    println(shazo.migration_sql(batch)?)
+  } else {
+    return Err("expected generate, pending or up")
+  }
+  Ok(())
+}

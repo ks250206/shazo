@@ -1,0 +1,8 @@
+[package]
+name = "booking"
+version = "0.1.0"
+edition = "2026"
+
+[dependencies]
+shazo = { path = "../.." }
+michi = { git = "https://github.com/ks250206/michi.git", rev = "550de7dccb3bef669fb496e26f830012141c6749" }

@@ -1,0 +1,92 @@
+import std.hash
+import std.serde
+import shazo
+
+fn devices() -> shazo.Table {
+  shazo.Table {
+    name: "devices",
+    row: "Device",
+    key: shazo.column("code", shazo.Kind.Str),
+    fields: [
+      shazo.column("online", shazo.Kind.Flag),
+      shazo.column("score", shazo.Kind.Real).optional(),
+      shazo.column("data", shazo.Kind.Blob),
+    ],
+  }
+}
+
+fn by_score() -> shazo.Listing {
+  shazo.Listing {
+    name: "by_score",
+    row: "Ranked",
+    table: devices(),
+    filter: "online",
+    order: "score",
+    descending: false,
+    join: None,
+  }
+}
+
+@test fn typed_bindings_and_numbered_placeholders() {
+  let g = shazo.generate([devices()], [by_score()]).unwrap()
+  assert g.statements.len() == 5
+  assert g.source.contains("pub score: Option[F64]")
+  assert g.source.contains("pub data: Array[Int]")
+  assert g.source.contains("key: String")
+  assert g.source.contains("filter: Option[Bool]")
+  assert g.statements[0].1.ends_with("VALUES (?1, ?2, ?3, ?4)")
+  assert g.statements[2].1.ends_with("\"data\" = ?4 WHERE \"code\" = ?1")
+  assert g.statements[3].1.ends_with("WHERE \"code\" = ?1")
+  let select = g.statements[4].1
+  assert select.contains("(?1 IS NULL OR a.\"online\" = ?1)")
+  assert select.ends_with("ORDER BY a.\"score\" ASC, a.\"code\" ASC LIMIT ?2 OFFSET ?3")
+  let p = serde.parse_json(shazo.policy_json("test", "test.sqlite3", g.statements)).unwrap()
+  assert p.get_path("/databases/test/statements/by_score").unwrap().unwrap().as_string() == Some(select)
+}
+
+@test fn mapping_errors_are_caught_before_codegen() {
+  let t = devices()
+  assert shazo.crud(shazo.Table { key: t.key.optional(), ..t }).is_err()
+  assert shazo.crud(shazo.Table { fields: [shazo.column("CODE", shazo.Kind.Str)], ..t }).is_err()
+  assert shazo.crud(shazo.Table { name: "two words", ..t }).is_err()
+  assert shazo.generate([t, t], []).is_err()
+  let q = by_score()
+  assert shazo.generate([t], [shazo.Listing { name: "devices_get", ..q }]).is_err()
+  assert shazo.listing(shazo.Listing { order: "missing", ..q }).is_err()
+  assert shazo.listing(shazo.Listing { filter: "missing", ..q }).is_err()
+}
+
+@test fn join_checks_key_types_and_projection_names() {
+  let j = shazo.Join { foreign_key: "code", target: devices(), project: "score", alias: "weight" }
+  let q = shazo.Listing { join: Some(j), ..by_score() }
+  let g = shazo.generate([devices()], [q]).unwrap()
+  assert g.source.contains("pub weight: Option[F64]")
+  assert g.statements[4].1.contains("INNER JOIN \"devices\" AS b ON a.\"code\" = b.\"code\"")
+  assert shazo.listing(shazo.Listing { join: Some(shazo.Join { foreign_key: "online", ..j }), ..q }).is_err()
+  assert shazo.listing(shazo.Listing { join: Some(shazo.Join { alias: "data", ..j }), ..q }).is_err()
+}
+
+fn first() -> shazo.Migration {
+  shazo.Migration { version: 1, name: "owner's table", sql: "CREATE TABLE a(id INTEGER);" }
+}
+
+@test fn history_must_be_an_unchanged_prefix() {
+  let a = first()
+  let b = shazo.Migration { version: 2, name: "note", sql: "ALTER TABLE a ADD COLUMN note TEXT;" }
+  let applied = shazo.Applied { version: 1, name: a.name, checksum: hash.sha256_text(a.sql).unwrap() }
+  assert shazo.pending([a, b], []).unwrap().len() == 2
+  assert shazo.pending([a, b], [applied]).unwrap()[0].version == 2
+  assert shazo.pending([a], [applied]).unwrap().is_empty()
+  assert shazo.pending([b], [applied]).is_err()
+  assert shazo.pending([], [applied]).is_err()
+  assert shazo.pending([shazo.Migration { sql: "other", ..a }], [applied]).is_err()
+  assert shazo.pending([shazo.Migration { name: "new", ..a }], [applied]).is_err()
+}
+
+@test fn reject_bad_versions_and_empty_steps() {
+  let a = first()
+  assert shazo.pending([a, a], []).is_err()
+  assert shazo.pending([shazo.Migration { version: 0, ..a }], []).is_err()
+  assert shazo.pending([shazo.Migration { sql: " ", ..a }], []).is_err()
+  assert shazo.migration_sql([a]).unwrap().contains("owner''s table")
+}

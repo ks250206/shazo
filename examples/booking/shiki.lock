@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "abiVersion": 4,
+  "packages": [
+    {
+      "name": "booking",
+      "version": "0.1.0",
+      "source": "root",
+      "sha256": "8779588a41b340c34b9a93c7a3ea39d82fbfee7ab3459dfef2932c780cdaae61",
+      "license": null,
+      "effects": [],
+      "dependencies": {
+        "michi": 1,
+        "shazo": 2
+      }
+    },
+    {
+      "name": "michi",
+      "version": "0.1.0",
+      "source": "git",
+      "sha256": "a68b0c5cb5a925e50774963b9de2f7024848715f556590f66d424dd107257753",
+      "git": "https://github.com/ks250206/michi.git",
+      "rev": "550de7dccb3bef669fb496e26f830012141c6749",
+      "license": "MIT",
+      "effects": [
+        "Async",
+        "Clock",
+        "Console",
+        "FileSystem",
+        "Network",
+        "Process"
+      ],
+      "dependencies": {}
+    },
+    {
+      "name": "shazo",
+      "version": "0.1.0",
+      "source": "path",
+      "sha256": "2b1a64f2befdf5ca8d139387f33fc51a72a3e724fb23240725cf2e761e433d68",
+      "license": null,
+      "effects": [
+        "Async",
+        "Database"
+      ],
+      "dependencies": {}
+    }
+  ]
+}

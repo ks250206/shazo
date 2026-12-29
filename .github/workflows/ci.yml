@@ -1,0 +1,30 @@
+name: Shazo
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Shiki 0.14.0
+        run: |
+          name=shiki-0.14.0-x86_64-unknown-linux-gnu
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$name.zip" \
+            "https://github.com/ks250206/shiki-lang/releases/download/v0.14.0/$name.zip"
+          echo "77e18a1d3379bf20c9775d8831e7809557f62cea09b3cf4b16b904e188937312  $RUNNER_TEMP/$name.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/$name.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - name: Ensure SQLite CLI is available
+        run: |
+          if ! command -v sqlite3 >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y sqlite3
+          fi
+      - run: scripts/check.sh
