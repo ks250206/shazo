@@ -6,7 +6,7 @@
       "name": "booking",
       "version": "0.1.0",
       "source": "root",
-      "sha256": "8779588a41b340c34b9a93c7a3ea39d82fbfee7ab3459dfef2932c780cdaae61",
+      "sha256": "c847e113858be42800e6a78e859c4070ec88ccec8762db8596c5a27e466b6caf",
       "license": null,
       "effects": [],
       "dependencies": {
@@ -18,9 +18,9 @@
       "name": "michi",
       "version": "0.1.0",
       "source": "git",
-      "sha256": "a68b0c5cb5a925e50774963b9de2f7024848715f556590f66d424dd107257753",
+      "sha256": "6c2888f474a5e07a61ee5fb3544aaa9c1f06f1dcb63efed695b4b2546cf2bb2b",
       "git": "https://github.com/ks250206/michi.git",
-      "rev": "550de7dccb3bef669fb496e26f830012141c6749",
+      "rev": "db50ac561b6b5beaf722c987c4aa31ce645bcf4d",
       "license": "MIT",
       "effects": [
         "Async",

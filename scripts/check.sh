@@ -36,7 +36,7 @@ expect '10|1|90|1' sqlite3 "$db" 'SELECT id, equipment_id, starts_at, note IS NU
 
 shiki check examples/booking --locked --policy "$tmp/policy.json"
 shiki run examples/booking --locked --policy "$tmp/policy.json" | diff -u examples/booking/expected.txt -
-expect '10,21,22,23' sqlite3 "$db" 'SELECT group_concat(id) FROM (SELECT id FROM bookings ORDER BY id)'
+expect '10,21,22,23,25' sqlite3 "$db" 'SELECT group_concat(id) FROM (SELECT id FROM bookings ORDER BY id)'
 
 # A conflicting table fails the second DDL statement. The first table and
 # the history entry must both be absent after SQLite closes the transaction.

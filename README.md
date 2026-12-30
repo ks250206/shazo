@@ -76,3 +76,11 @@ Shiki が履歴の照合と適用 SQL の生成を行い、`sqlite3 -bail` が D
 現在の実行先は SQLite です。プレースホルダーや SQL 方言は [src/sqlite.shiki](src/sqlite.shiki) にまとめています。
 
 `scripts/check.sh` で CI と同じ検証を実行できます。整形、型チェック、lint、単体テスト、生成物の差分に加え、一時 DB で既存行の保持、NULL の往復、再適用、書き込みと DDL のロールバック、サンプルの出力を確認します。
+
+## michi の dispatch とトランザクション
+
+[予約例](examples/booking/src/main.shiki) の GET は `table.select` の結果を手動で分岐します。POST は `michi.app` に `guard.require` を登録し、認可後だけ `michi.dispatch` が `apply_change` を呼びます。例の `CanEdit` はアプリが判定した権限を固定値で再現します。
+
+書き込み側の関数には `Async, Database` が必要です。呼び出し元は共通ミドルウェアのため Clock・Network・Console も宣言します。ホストには [policy.json](examples/booking/policy.json) の SQLite 接続 `app` と名前付き SQL を許可します。例はソケットを開きません。HTTP 依存はサンプル内に限定しています。
+
+`scripts/check.sh` は一時 DB を使い、拒否時は予約 25 がなく、成功後は保存され、処理エラーで削除した予約 21 はロールバック後も読めることを確認します。
