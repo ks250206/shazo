@@ -5,7 +5,7 @@ Shiki Edition 2026 向けの SQLite マッピングとマイグレーション�
 
 ## 導入
 
-[Shiki CLI 0.14.0](https://github.com/ks250206/shiki-lang/releases/tag/v0.14.0) で動作確認しています。
+[Shiki CLI 0.14.1](https://github.com/ks250206/shiki-lang/releases/tag/v0.14.1) で動作確認しています。
 開発から実行まで Python は不要です。生成用スクリプトには Bash、マイグレーションには追加で `sqlite3` CLI（`-json` 対応版）、サンプルの依存取得には Git を使います。
 
 アプリと同じ親ディレクトリにこのリポジトリを置き、アプリ側で実行します。
@@ -84,3 +84,7 @@ Shiki が履歴の照合と適用 SQL の生成を行い、`sqlite3 -bail` が D
 書き込み側の関数には `Async, Database` が必要です。呼び出し元は共通ミドルウェアのため Clock・Network・Console も宣言します。ホストには [policy.json](examples/booking/policy.json) の SQLite 接続 `app` と名前付き SQL を許可します。例はソケットを開きません。HTTP 依存はサンプル内に限定しています。
 
 `scripts/check.sh` は一時 DB を使い、拒否時は予約 25 がなく、成功後は保存され、処理エラーで削除した予約 21 はロールバック後も読めることを確認します。
+
+## ライセンス
+
+[MIT](LICENSE)。変更点は [CHANGELOG.md](CHANGELOG.md) に記録します。

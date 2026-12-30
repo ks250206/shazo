@@ -36,8 +36,8 @@
       "name": "shazo",
       "version": "0.1.0",
       "source": "path",
-      "sha256": "2b1a64f2befdf5ca8d139387f33fc51a72a3e724fb23240725cf2e761e433d68",
-      "license": null,
+      "sha256": "a9378ca75a7b9764a4b252cb66081d590040976e0deee8335641f931eebf9208",
+      "license": "MIT",
       "effects": [
         "Async",
         "Database"
