@@ -1,3 +1,4 @@
+import michi.guard
 import std.http
 import michi
 import michi.table
@@ -55,7 +56,7 @@ async fn verify(tx: DbTransaction) -> Result[Unit, db.DbError] effects { Async, 
   Ok(())
 }
 
-async fn main() -> Result[Unit, String] effects { Async, Database, Console } {
+async fn main() -> Result[Unit, String] effects { Async, Database, Console, Network, Clock } {
   (await shazo.transaction("app", save)).map_err(db.describe)?
   let summary = (await shazo.transaction("app", edit)).map_err(db.describe)?
   println(summary)
@@ -69,6 +70,7 @@ async fn main() -> Result[Unit, String] effects { Async, Database, Console } {
   assert (await dispatch(http.get("/bookings/24"))).status == 404
   assert (await dispatch(http.get("/bookings/bad"))).status == 400
   println("GET /bookings/:id OK")
+  (await exercise_app())?
   Ok(())
 }
 
@@ -93,4 +95,49 @@ async fn dispatch(req: http.Request) -> http.Response effects { Async, Database 
     table.Automatic(response, _) => response,
     table.Rejected(err) => michi.default_error(err),
   }
+}
+
+// Model an authorization decision already made by the application.
+struct CanEdit { allowed: Bool }
+
+impl guard.Guard for CanEdit {
+  async fn allows(self: Self, _ctx: michi.Context) -> Result[Bool, michi.Error] effects { Async } {
+    Ok(self.allowed)
+  }
+}
+
+enum Change { Create, Cancel }
+
+async fn create(tx: DbTransaction) -> Result[Unit, db.DbError] effects { Async, Database } {
+  let _ = await models.bookings_insert(tx, booking(25, 2, 150))?
+  Ok(())
+}
+
+async fn apply_change(action: Change, _ctx: michi.Context) -> Result[http.Response, michi.Error] effects { Async, Database } {
+  let result = match action {
+    Create => await shazo.transaction("app", create),
+    Cancel => await shazo.transaction("app", cancel),
+  }
+  match result {
+    Ok(_) => Ok(http.empty(204)),
+    Err(_) => Err(michi.Internal("booking transaction failed")),
+  }
+}
+
+async fn exercise_app() -> Result[Unit, String] effects { Async, Database, Clock, Network, Console } {
+  let routes = table.routes[Change]().on("POST", "/bookings", Create).on("POST", "/cancel", Cancel)
+  let denied = michi.app(routes).use_mw(guard.require(CanEdit { allowed: false }))
+  let allowed = michi.app(routes).use_mw(guard.require(CanEdit { allowed: true }))
+  denied.check()?
+  allowed.check()?
+  let req = http.request("POST", "/bookings")
+  assert (await michi.dispatch(denied, req, None, apply_change)).status == 403
+  assert (await dispatch(http.get("/bookings/25"))).status == 404
+  assert (await michi.dispatch(allowed, req, None, apply_change)).status == 204
+  assert (await dispatch(http.get("/bookings/25"))).status == 200
+  let cancel_req = http.request("POST", "/cancel")
+  assert (await michi.dispatch(allowed, cancel_req, None, apply_change)).status == 500
+  assert (await dispatch(http.get("/bookings/21"))).status == 200
+  println("dispatch OK")
+  Ok(())
 }
