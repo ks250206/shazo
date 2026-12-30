@@ -4,7 +4,14 @@
 
 ## 未リリース
 
-最初のリリース 0.1.0 に含める変更です。
+### 追加
+
+- PostgreSQL 向けの SQL、ポリシー、マイグレーションの生成。`generate_for`、`crud_for`、`listing_for`、`migration_sql_for`、`postgres_policy_json` を追加し、既存の関数は従来どおり SQLite 用の結果を返します
+- `scripts/migrate.sh` が `postgresql://` の URL に対応
+
+## 0.1.0
+
+最初のリリースです。
 
 ### 追加
 
