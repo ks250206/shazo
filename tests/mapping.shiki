@@ -90,3 +90,46 @@ fn first() -> shazo.Migration {
   assert shazo.pending([shazo.Migration { sql: " ", ..a }], []).is_err()
   assert shazo.migration_sql([a]).unwrap().contains("owner''s table")
 }
+
+@test fn postgres_statements_keep_the_same_module() {
+  let lite = shazo.generate([devices()], [by_score()]).unwrap()
+  let pg = shazo.generate_for(shazo.Dialect.Postgres, [devices()], [by_score()]).unwrap()
+  assert pg.source == lite.source
+  assert pg.statements[0].1.ends_with("VALUES ($1, $2, $3, $4)")
+  assert pg.statements[2].1.ends_with("\"data\" = $4 WHERE \"code\" = $1")
+  let select = pg.statements[4].1
+  assert select.contains("(a.\"online\" = $1 OR $1 IS NULL)")
+  assert select.ends_with("ORDER BY a.\"score\" ASC NULLS FIRST, a.\"code\" ASC LIMIT $2 OFFSET $3")
+  let last = shazo.listing_for(shazo.Dialect.Postgres, shazo.Listing { descending: true, ..by_score() }).unwrap()
+  assert last.contains("a.\"score\" DESC NULLS LAST")
+  let plain = shazo.listing_for(shazo.Dialect.Postgres, shazo.Listing { order: "code", ..by_score() }).unwrap()
+  assert !plain.contains("NULLS")
+}
+
+@test fn postgres_policy_names_the_secret_but_never_holds_it() {
+  let server = shazo.Server {
+    address: "192.0.2.5:5432",
+    user: "app",
+    database: "ledger",
+    password: shazo.Password.PasswordFile("secrets/pg"),
+    tls: Some(shazo.Tls { name: "db.example", ca_der: Some([48, 130]) }),
+  }
+  let p = serde.parse_json(shazo.postgres_policy_json("main", server, [("one", "SELECT 1 AS n")])).unwrap()
+  let text = fn(path: String) { p.get_path("/databases/main/" + path).unwrap().unwrap().as_string() }
+  assert text("driver") == Some("postgres")
+  assert text("address") == Some("192.0.2.5:5432")
+  assert text("password_file") == Some("secrets/pg")
+  assert text("tls/name") == Some("db.example")
+  assert text("statements/one") == Some("SELECT 1 AS n")
+  assert p.get_path("/databases/main/tls/ca_der/1").unwrap() == Some(serde.Int(130))
+  let local = shazo.Server { password: shazo.Password.PasswordEnv("PG_PASSWORD"), tls: None, ..server }
+  let q = serde.parse_json(shazo.postgres_policy_json("main", local, [])).unwrap()
+  assert q.get_path("/databases/main/password_env").unwrap().unwrap().as_string() == Some("PG_PASSWORD")
+  assert q.get_path("/databases/main/tls").unwrap().is_none()
+}
+
+@test fn postgres_batches_record_history_in_one_transaction() {
+  let batch = shazo.migration_sql_for(shazo.Dialect.Postgres, [first()]).unwrap()
+  assert batch.starts_with("BEGIN;\n") && !batch.contains("PRAGMA")
+  assert batch.contains("owner''s table") && batch.contains("COMMIT;")
+}

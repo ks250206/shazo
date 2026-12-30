@@ -1,8 +1,8 @@
 pub import migration.{Migration, Applied, pending}
-pub import sqlite.{migration_sql, policy_json}
-pub import generate.{Bindings, generate}
+pub import dialect.{Dialect, Server, Password, Tls, migration_sql, migration_sql_for, policy_json, postgres_policy_json}
+pub import generate.{Bindings, generate, generate_for}
 pub import model.{Kind, Column, Table, Join, Listing, column}
-pub import sqlite.{crud, listing}
+pub import dialect.{crud, crud_for, listing, listing_for}
 import std.db
 
 /// Commit only on success. Preserve the original error even if the runtime

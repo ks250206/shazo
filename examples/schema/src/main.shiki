@@ -1,6 +1,25 @@
 import shazo
 
-fn bindings() -> Result[shazo.Bindings, String] {
+fn dialect(name: String) -> Result[shazo.Dialect, String] {
+  match name {
+    "sqlite" => Ok(shazo.Dialect.Sqlite),
+    "postgres" => Ok(shazo.Dialect.Postgres),
+    _ => Err("expected sqlite or postgres"),
+  }
+}
+
+/// The local server used by scripts/check-postgres.sh. A remote server also needs `tls`.
+fn server() -> shazo.Server {
+  shazo.Server {
+    address: "127.0.0.1:5432",
+    user: "shazo",
+    database: "shazo",
+    password: shazo.Password.PasswordEnv("SHAZO_PG_PASSWORD"),
+    tls: None,
+  }
+}
+
+fn bindings(target: shazo.Dialect) -> Result[shazo.Bindings, String] {
   let equipment = shazo.Table {
     name: "equipment",
     row: "Equipment",
@@ -26,7 +45,7 @@ fn bindings() -> Result[shazo.Bindings, String] {
     descending: true,
     join: Some(shazo.Join { foreign_key: "equipment_id", target: equipment, project: "name", alias: "equipment_name" }),
   }
-  shazo.generate([equipment, bookings], [schedule])
+  shazo.generate_for(target, [equipment, bookings], [schedule])
 }
 
 fn migrations() -> Array[shazo.Migration] {
@@ -47,26 +66,30 @@ fn migrations() -> Array[shazo.Migration] {
 async fn main() -> Result[Unit, String] effects { Async, Console } {
   let args = await Cli.args()?
   let command = args.get(0).unwrap_or("generate")
+  let target = dialect(args.get(1).unwrap_or("sqlite"))?
   if command == "generate" {
-    let bundle = bindings()?
-    println(shazo.policy_json("app", "app.sqlite3", bundle.statements))
+    let bundle = bindings(target)?
+    println(match target {
+      shazo.Dialect.Sqlite => shazo.policy_json("app", "app.sqlite3", bundle.statements),
+      shazo.Dialect.Postgres => shazo.postgres_policy_json("app", server(), bundle.statements),
+    })
     println(bundle.source)
     return Ok(())
   }
-  let history = Json.decode[Array[shazo.Applied]](args.get(1).unwrap_or("[]"))?
+  let history = Json.decode[Array[shazo.Applied]](args.get(2).unwrap_or("[]"))?
   let todo = shazo.pending(migrations(), history)?
   if command == "pending" {
     for m in todo { println(m.version.to_string() + " " + m.name) }
   } else if command == "up" {
     let mut batch: Array[shazo.Migration] = []
     for m in todo {
-      if let Some(target) = args.get(2) {
-        let version = target.to_int().ok_or("expected a version number")?
+      if let Some(last) = args.get(3) {
+        let version = last.to_int().ok_or("expected a version number")?
         if m.version > version { break }
       }
       batch = batch.push(m)
     }
-    println(shazo.migration_sql(batch)?)
+    println(shazo.migration_sql_for(target, batch)?)
   } else {
     return Err("expected generate, pending or up")
   }
