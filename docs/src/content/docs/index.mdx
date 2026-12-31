@@ -1,0 +1,59 @@
+---
+title: Shazo 公式ガイド
+description: 列定義からレコード・型付き操作関数・SQLite / PostgreSQL 用 SQL とマイグレーションを生成する Shiki ライブラリ Shazo（写像）の公式ガイド
+template: splash
+hero:
+  title: 'Shazo <span>写像</span>'
+  tagline: ひとつの列定義から Shiki のレコード型、型付き CRUD・一覧検索関数、std.db 用の名前付き SQL ポリシー、そして SHA-256 履歴照合付きマイグレーションを生成します。SQLite と PostgreSQL の両方に対応しています。
+  image:
+    html: '<img src="./hero.svg" alt="Shazo のコード生成とマイグレーション構成図" />'
+  actions:
+    - text: はじめる
+      link: ./guide/start/
+      icon: right-arrow
+    - text: API リファレンス
+      link: ./reference/api/
+      icon: open-book
+      variant: secondary
+---
+
+## ひとつの定義から、型安全な DB アクセスへ
+
+テーブルと一覧クエリを Shiki コードで宣言し、`shazo.generate_for` に渡すと、レコード構造体・操作関数（`models.shiki`）と実行ポリシー用の名前付き SQL（`policy.json` / `policy.postgres.json`）が揃って生成されます。
+
+```shiki
+import shazo
+import std.db
+import models
+
+async fn lookup(tx: DbTransaction) -> Result[Array[models.Slot], db.DbError] effects { Async, Database } {
+  await models.schedule(tx, Some(2), 10, 0)
+}
+
+async fn main() -> Result[Unit, String] effects { Async, Database, Console } {
+  let slots = (await shazo.transaction("app", lookup)).map_err(db.describe)?
+  for slot in slots {
+    println(slot.equipment_name + ": " + slot.note.unwrap_or("メモなし"))
+  }
+  Ok(())
+}
+```
+
+値はすべて番号付きプレースホルダー（SQLite は `?1`、PostgreSQL は `$1`）に束縛され、SQL 文字列の結合は発生しません。`shazo.transaction` はコールバックが `Ok` を返したときだけコミットし、`Err` のときはロールバックして元のエラーをそのまま返します。
+
+## 目的から探す
+
+- [導入と最初のテーブル](./guide/start/)：前提環境、`shiki add shazo`、予約サンプルの実行手順
+- [モデル定義と検証](./guide/models/)：`Kind`・`Column`・`Table`・`Listing`・`Join` の書き方と事前チェック
+- [コード生成とポリシー](./guide/codegen/)：レコード型・CRUD 関数・名前付き SQL の生成、`scripts/generate.sh`、`shazo.transaction` と `michi` 連携
+- [マイグレーション](./guide/migrations/)：`Migration` と `shazo_history` による SHA-256 履歴照合、`scripts/migrate.sh` での安全な適用
+- [SQLite と PostgreSQL](./guide/dialects/)：`Dialect` の切り替え、`postgres_policy_json` の TLS・認証設定、結合テストの実行方法
+- [API リファレンス](./reference/api/)：`shazo` の公開型・関数・スクリプトの完全リファレンス
+
+## 関連するガイド
+
+- [Shiki 言語ガイド](https://ks250206.github.io/shiki-lang/)：Shiki の文法、エフェクト、`std.db` と DB ポリシーの仕様
+- [Michi](https://ks250206.github.io/michi/)：HTTP ルーティングとミドルウェア（予約サンプルで `shazo.transaction` と連携）
+- [Sekisho](https://ks250206.github.io/sekisho/)：認証・セッション・認可ガード
+- [Tehai](https://ks250206.github.io/tehai/)：バックグラウンドジョブとタスク手配
+- [Hikyaku](https://ks250206.github.io/hikyaku/)：メール送信・通知配信
