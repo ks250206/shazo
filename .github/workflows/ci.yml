@@ -27,12 +27,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install Shiki 0.14.1
+      - name: Install Shiki 0.15.2
         run: |
-          name=shiki-0.14.1-x86_64-unknown-linux-gnu
+          name=shiki-0.15.2-x86_64-unknown-linux-gnu
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/$name.zip" \
-            "https://github.com/ks250206/shiki-lang/releases/download/v0.14.1/$name.zip"
-          echo "f3cdfc72660b28d8517eee7fb5d7f67a42c3894cd9e5216755247dcc8d8bba5d  $RUNNER_TEMP/$name.zip" | sha256sum -c -
+            "https://github.com/ks250206/shiki-lang/releases/download/v0.15.2/$name.zip"
+          echo "1d0267dce122ad89c2c5f93e027d6d1f836d62ff78d3d51b2ace87492a6845ce  $RUNNER_TEMP/$name.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/$name.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
       - name: Ensure SQLite CLI is available

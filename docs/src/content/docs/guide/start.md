@@ -12,7 +12,7 @@ Shazo（写像）は、Shiki Edition 2026 向けの SQLite / PostgreSQL マッ�
 
 ## 前提環境
 
-- **Shiki CLI**: `0.14.1` 以上（Shiki CLI 0.14.1 で動作確認済み）
+- **Shiki CLI**: `0.15.2` 以上（Shiki CLI 0.15.2 で動作確認済み）
 - **Bash**: 付属スクリプト（`scripts/generate.sh`・`scripts/migrate.sh`）の実行に使用
 - **データベース CLI**: マイグレーションの適用に `sqlite3` CLI（`-json` オプション対応版）または `psql`（PostgreSQL 16 で検証済み）
 - **Git**: 予約サンプルの依存パッケージ（`michi`）の取得に使用

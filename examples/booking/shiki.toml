@@ -5,4 +5,4 @@ edition = "2026"
 
 [dependencies]
 shazo = { path = "../.." }
-michi = { git = "https://github.com/ks250206/michi.git", rev = "2603e85f831966fb02feae05d4752df64ad09255" }
+michi = { git = "https://github.com/ks250206/michi.git", rev = "3e149bba2aa55578ae33d97cef734dc9c9ba1537" }
